@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#FFFFFF"/>
+  <rect x="64" y="64" width="1072" height="502" rx="28" fill="#F0FDF4" stroke="#BBF7D0" stroke-width="2"/>
+  <rect x="120" y="130" width="76" height="76" rx="18" fill="#14532D"/>
+  <path d="M158 144L179 152.5V169C179 182.2 170.2 193.6 158 197C145.8 193.6 137 182.2 137 169V152.5L158 144Z" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M149 169.5L155 175.5L168 162" stroke="#DCFCE7" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="120" y="275" font-family="Inter, Arial, sans-serif" font-size="56" font-weight="800" fill="#14532D">HabitDisciplineMind</text>
+  <text x="120" y="340" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#0F172A">Construa sua mentalidade. Desenvolva sua disciplina.</text>
+  <text x="120" y="382" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="600" fill="#15803D">Transforme seus hábitos.</text>
+  <rect x="120" y="440" width="210" height="44" rx="10" fill="#DCFCE7"/>
+  <text x="145" y="468" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#14532D">Hábitos &amp; Rotina</text>
+  <rect x="350" y="440" width="210" height="44" rx="10" fill="#DCFCE7"/>
+  <text x="378" y="468" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#14532D">Desafios Reais</text>
+  <rect x="580" y="440" width="240" height="44" rx="10" fill="#DCFCE7"/>
+  <text x="605" y="468" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700" fill="#14532D">Relatórios &amp; Constância</text>
+</svg>

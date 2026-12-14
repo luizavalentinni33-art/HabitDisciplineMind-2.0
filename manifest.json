@@ -1,0 +1,17 @@
+{
+  "name": "HabitDisciplineMind",
+  "short_name": "DisciplineMind",
+  "description": "Construa sua mentalidade. Desenvolva sua disciplina. Transforme seus hábitos.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#14532D",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
