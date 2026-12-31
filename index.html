@@ -1307,13 +1307,20 @@
           </div>
         </div>
 
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="rep-prev">&larr; Anterior</button>
+          <strong id="rep-range" style="color:var(--green-dark);"></strong>
+          <button type="button" class="btn btn-outline btn-sm" id="rep-next">Próximo &rarr;</button>
+          <span id="rep-compare" class="pill pill-neutral"></span>
+        </div>
+
         <!-- Resumo Numérico Real do Período -->
         <div class="grid-4">
           <div class="stat-card">
             <div>
               <div class="stat-label">Conclusões no Período</div>
               <div class="stat-value" id="rep-total-completions">0</div>
-              <div class="stat-meta" id="rep-period-name">Últimos 7 dias</div>
+              <div class="stat-meta" id="rep-period-name">Esta semana</div>
             </div>
             <div class="icon-badge"><i data-lucide="check-square"></i></div>
           </div>
@@ -1738,15 +1745,60 @@
       const ACCOUNTS_KEY = 'habitDisciplineMind_accounts_v1';
       const LEGACY_STORAGE_KEY = 'habitDisciplineMind_v1';
 
-      // Frases de mentalidade inspiradas em superação e constância (identidade própria)
-      const MINDSET_QUOTES = [
-        'A disciplina começa onde a vontade termina. Cumpra o combinado com você mesmo hoje.',
-        'Ninguém virá fazer por você. Assuma o controle da sua mente e execute o plano.',
-        'Não espere motivação para agir. A ação consistente constrói a força mental.',
-        'Pequenas vitórias diárias, repetidas sem desculpas, forjam um caráter inabalável.',
-        'O desconforto de hoje é a base da sua resistência amanhã.',
-        'Organização não é rigidez: é liberdade para executar o que realmente importa.'
+      // Frase do dia: 31 aberturas x 12 fechos = 372 combinações (uma por data, sem repetir por 372 dias)
+      const QUOTE_OPENINGS = [
+        'A disciplina começa onde a vontade termina.',
+        'Ninguém virá fazer por você.',
+        'Não espere motivação para agir.',
+        'Pequenas vitórias repetidas constroem um caráter firme.',
+        'O desconforto de hoje prepara a sua força de amanhã.',
+        'Organização é liberdade para fazer o que importa.',
+        'Constância vale mais que intensidade.',
+        'Cada dia cumprido é uma promessa honrada.',
+        'Você não precisa ser perfeito, precisa continuar.',
+        'O próximo passo é o mais importante.',
+        'Grandes mudanças nascem de escolhas simples.',
+        'Seu futuro é construído no que você faz hoje.',
+        'Recomeçar também é disciplina.',
+        'Foco é dizer não ao que desvia o caminho.',
+        'A rotina certa poupa energia para o que é grande.',
+        'Coragem é começar mesmo sem vontade.',
+        'Quem cuida do hoje colhe no tempo certo.',
+        'O hábito transforma esforço em natureza.',
+        'Um dia ruim não apaga o caminho que você já fez.',
+        'Feito com calma é melhor que adiado.',
+        'A sua palavra para si mesmo tem valor.',
+        'Progresso silencioso continua sendo progresso.',
+        'A mente se fortalece a cada desculpa vencida.',
+        'Você é capaz de mais um pouco.',
+        'Comece pequeno, mas comece.',
+        'Paciência também é força.',
+        'Sonho sem prática continua sendo apenas sonho.',
+        'O exemplo que você procura pode ser você.',
+        'Ordem por fora ajuda a paz por dentro.',
+        'Cada manhã é uma nova chance de acertar.',
+        'A persistência abre portas que a pressa não vê.'
       ];
+      const QUOTE_CLOSINGS = [
+        'Cumpra hoje o que combinou consigo.',
+        'Dê o primeiro passo agora.',
+        'Faça o essencial antes do resto.',
+        'Termine o que começar hoje.',
+        'Escolha um hábito e honre-o.',
+        'Hoje conta.',
+        'Siga firme, um dia de cada vez.',
+        'Vença a primeira desculpa do dia.',
+        'Registre sua vitória de hoje.',
+        'Comece antes de se sentir pronto.',
+        'Proteja o seu tempo hoje.',
+        'Vá com calma, mas não pare.'
+      ];
+
+      function getDailyQuote(extra = 0) {
+        const [y, m, d] = getTodayStr().split('-').map(Number);
+        const n = Math.floor(Date.UTC(y, m - 1, d) / 86400000) + extra * 197; // o salto evita antecipar a frase de amanhã
+        return `${QUOTE_OPENINGS[n % QUOTE_OPENINGS.length]} ${QUOTE_CLOSINGS[n % QUOTE_CLOSINGS.length]}`;
+      }
 
       // Sugestões pré-configuradas de hábitos
       const HABIT_SUGGESTIONS = [
@@ -1777,7 +1829,7 @@
       function getDefaultState() {
         return {
           onboardingCompleted: false,
-          quoteIndex: 0,
+          quoteOffset: { date: '', n: 0 },
           profile: {
             fullName: '',
             age: '',
@@ -1839,6 +1891,9 @@
       let selectedHabitIcon = 'shield-check';
       let selectedRoutineDays = [1, 2, 3, 4, 5];
       let onboardingStep = 1;
+      let routineNotesDirty = false;
+      let reportOffset = 0;
+      let lastSeenDay = getTodayStr();
       let pendingConfirmCallback = null;
 
       // Instâncias do Chart.js para atualização limpa
@@ -1846,22 +1901,30 @@
       let lineChartInstance = null;
       let pieChartInstance = null;
 
+      function normalizeState(data) {
+        const def = getDefaultState();
+        const src = data && typeof data === 'object' ? data : {};
+        const safeId = id => String(id).replace(/[^\w-]/g, '');
+        const list = v => (Array.isArray(v) ? v.filter(i => i && typeof i === 'object').map(i => ({ ...i, id: safeId(i.id) })) : []);
+        const map = v => (v && typeof v === 'object' ? v : {});
+        return {
+          ...def,
+          ...src,
+          profile: { ...def.profile, ...map(src.profile) },
+          quoteOffset: { ...def.quoteOffset, ...map(src.quoteOffset) },
+          completionsByDate: map(src.completionsByDate),
+          routineCheckins: map(src.routineCheckins),
+          habits: list(src.habits).map(h => ({ ...h, name: String(h.name || 'Hábito') })),
+          routines: list(src.routines),
+          challenges: list(src.challenges)
+        };
+      }
+
       function loadState(profileId) {
         try {
           const raw = localStorage.getItem(getStorageKeyForProfile(profileId));
           if (!raw) return getDefaultState();
-          const parsed = JSON.parse(raw);
-          const def = getDefaultState();
-          return {
-            ...def,
-            ...parsed,
-            profile: { ...def.profile, ...(parsed.profile || {}) },
-            completionsByDate: parsed.completionsByDate || {},
-            routineCheckins: parsed.routineCheckins || {},
-            habits: Array.isArray(parsed.habits) ? parsed.habits : [],
-            routines: Array.isArray(parsed.routines) ? parsed.routines : [],
-            challenges: Array.isArray(parsed.challenges) ? parsed.challenges : []
-          };
+          return normalizeState(JSON.parse(raw));
         } catch (err) {
           return getDefaultState();
         }
@@ -1886,6 +1949,7 @@
         accountsMeta.activeProfileId = profileId;
         saveAccountsMeta(accountsMeta);
         state = loadState(profileId);
+        routineNotesDirty = false;
         renderAll();
         showToast('Perfil alterado.');
         // REGRA: exibe o questionário inicial apenas se este perfil ainda não o concluiu
@@ -1901,6 +1965,7 @@
         accountsMeta.activeProfileId = newId;
         saveAccountsMeta(accountsMeta);
         state = getDefaultState();
+        routineNotesDirty = false;
         saveState();
         renderAll();
         showToast('Novo perfil criado.');
@@ -1948,9 +2013,8 @@
       }
 
       function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text == null ? '' : String(text);
-        return div.innerHTML;
+        return String(text == null ? '' : text).replace(/[&<>"']/g,
+          ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       }
 
       function refreshIcons() {
@@ -2132,6 +2196,10 @@
       }
 
       function toggleHabitForDate(habitId, dateStr) {
+        if (dateStr > getTodayStr()) {
+          showToast('Não é possível registrar datas futuras.', 'warning');
+          return;
+        }
         const current = getCompletedIdsForDate(dateStr);
         const exists = current.includes(habitId);
 
@@ -2222,7 +2290,7 @@
           : `${timeGreeting}, Guerreiro(a)`;
 
         document.getElementById('dash-date').textContent = formatLongDateBR(now);
-        document.getElementById('dash-quote').textContent = `"${MINDSET_QUOTES[state.quoteIndex % MINDSET_QUOTES.length]}"`;
+        document.getElementById('dash-quote').textContent = `"${getDailyQuote(state.quoteOffset.date === getTodayStr() ? state.quoteOffset.n : 0)}"`;
 
         const todayStr = getTodayStr();
         const totalHabits = state.habits.length;
@@ -2281,8 +2349,9 @@
         // Compromissos de hoje
         const dayOfWeek = now.getDay();
         const dayOfMonth = now.getDate();
+        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
         const todayRoutines = state.routines
-          .filter(r => (r.freq === 'semanal' && (r.days || []).includes(dayOfWeek)) || (r.freq === 'mensal' && Number(r.monthDay) === dayOfMonth))
+          .filter(r => (r.freq === 'semanal' && (r.days || []).includes(dayOfWeek)) || (r.freq === 'mensal' && Math.min(Number(r.monthDay), lastDay) === dayOfMonth))
           .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
         const dashRoutineEl = document.getElementById('dash-routine-list');
@@ -2326,6 +2395,7 @@
          ======================================================================== */
       function renderHabits() {
         const picker = document.getElementById('habit-date-picker');
+        picker.max = getTodayStr();
         picker.value = selectedHabitDate;
 
         // Sugestões
@@ -2394,10 +2464,14 @@
          RENDERIZAÇÃO: MINHA ROTINA
          ======================================================================== */
       function renderRoutines() {
-        const wDesc = state.profile.weeklyRoutineDesc || '';
-        const mDesc = state.profile.monthlyRoutineDesc || '';
-        document.getElementById('routine-weekly-desc').value = wDesc;
-        document.getElementById('routine-monthly-desc').value = mDesc;
+        const wEl = document.getElementById('routine-weekly-desc');
+        const mEl = document.getElementById('routine-monthly-desc');
+        if (!routineNotesDirty) {
+          wEl.value = state.profile.weeklyRoutineDesc || '';
+          mEl.value = state.profile.monthlyRoutineDesc || '';
+        }
+        const wDesc = wEl.value;
+        const mDesc = mEl.value;
         renderDetectedHabitsPreview('routine-detected-habits-wrap', 'routine-detected-habits-list', wDesc, mDesc);
 
         const filtered = state.routines
@@ -2525,113 +2599,99 @@
       /* ========================================================================
          RENDERIZAÇÃO: RELATÓRIOS (SOMENTE DADOS REAIS)
          ======================================================================== */
-      function getDatesInRange(daysCount) {
-        const list = [];
-        const today = parseISODate(getTodayStr());
-        for (let i = daysCount - 1; i >= 0; i--) {
-          const d = new Date(today);
-          d.setDate(d.getDate() - i);
-          list.push(formatDateISO(d));
+      function getPeriodRange(period, offset) {
+        const t = parseISODate(getTodayStr());
+        const y = t.getFullYear(), m = t.getMonth(), d = t.getDate();
+        let start, end, label;
+        if (period === 'mensal') {
+          start = new Date(y, m + offset, 1);
+          end = new Date(y, m + offset + 1, 0);
+          label = start.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        } else if (period === 'anual') {
+          start = new Date(y + offset, 0, 1);
+          end = new Date(y + offset, 11, 31);
+          label = `Ano de ${y + offset}`;
+        } else if (period === 'semanal') {
+          const monday = d - ((t.getDay() + 6) % 7) + offset * 7;
+          start = new Date(y, m, monday);
+          end = new Date(y, m, monday + 6);
+          label = `Semana de ${formatDateBR(formatDateISO(start))} a ${formatDateBR(formatDateISO(end))}`;
+        } else {
+          const days = period === 'trimestral' ? 90 : 180;
+          end = new Date(y, m, d + offset * days);
+          start = new Date(y, m, d + offset * days - days + 1);
+          label = `${formatDateBR(formatDateISO(start))} a ${formatDateBR(formatDateISO(end))}`;
         }
-        return list;
+        const dates = [];
+        for (const c = new Date(start); c <= end; c.setDate(c.getDate() + 1)) dates.push(formatDateISO(c));
+        return { dates, label: label.charAt(0).toUpperCase() + label.slice(1) };
       }
 
-      function buildRealReportData(period) {
-        const periodDaysMap = {
-          semanal: { days: 7, label: 'Últimos 7 dias' },
-          mensal: { days: 30, label: 'Últimos 30 dias' },
-          trimestral: { days: 90, label: 'Últimos 90 dias' },
-          semestral: { days: 180, label: 'Últimos 180 dias' },
-          anual: { days: 365, label: 'Últimos 365 dias' }
-        };
-        const cfg = periodDaysMap[period] || periodDaysMap.semanal;
-        const dates = getDatesInRange(cfg.days);
-        const totalHabitsCount = state.habits.length;
+      function getFirstRecordDate() {
+        return Object.keys(state.completionsByDate)
+          .filter(d => getCompletedIdsForDate(d).length > 0)
+          .sort()[0] || null;
+      }
+
+      function buildRealReportData(period, offset = 0) {
+        const { dates, label } = getPeriodRange(period, offset);
+        const today = getTodayStr();
+        const first = getFirstRecordDate();
+        // A média só conta dias já passados e a partir do primeiro registro
+        const counts = d => first !== null && d >= first && d <= today;
+        const total = state.habits.length;
         const habitMap = new Map(state.habits.map(h => [h.id, h]));
+        const pct = (done, days) => (days > 0 && total > 0 ? Math.min(100, Math.round((done / (days * total)) * 100)) : null);
 
         let totalCompletions = 0;
         let activeDays = 0;
-        let sumRates = 0;
+        let eligibleDays = 0;
         const categoryCounts = {};
         const historyRows = [];
+        const buckets = new Map();
+        const byDay = period === 'semanal' || period === 'mensal';
 
         dates.forEach(dateStr => {
-          const doneIds = getCompletedIdsForDate(dateStr);
-          if (doneIds.length > 0) {
-            activeDays++;
-            totalCompletions += doneIds.length;
-            const rate = totalHabitsCount > 0 ? Math.min(100, Math.round((doneIds.length / totalHabitsCount) * 100)) : 0;
-            sumRates += rate;
+          const doneIds = dateStr <= today ? getCompletedIdsForDate(dateStr) : [];
+          const key = byDay ? dateStr : dateStr.slice(0, 7);
+          if (!buckets.has(key)) buckets.set(key, { done: 0, days: 0 });
+          const b = buckets.get(key);
+          b.done += doneIds.length;
+          if (counts(dateStr)) { b.days++; eligibleDays++; }
+          if (!doneIds.length) return;
 
-            doneIds.forEach(id => {
-              const h = habitMap.get(id);
-              const cat = h ? h.category : 'Outros';
-              categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
-            });
-
-            historyRows.push({
-              dateStr,
-              count: doneIds.length,
-              rate,
-              names: doneIds.map(id => habitMap.get(id)?.name).filter(Boolean)
-            });
-          }
+          activeDays++;
+          totalCompletions += doneIds.length;
+          doneIds.forEach(id => {
+            const cat = habitMap.get(id)?.category || 'Outros';
+            categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+          });
+          historyRows.push({
+            dateStr,
+            count: doneIds.length,
+            rate: pct(doneIds.length, 1) || 0,
+            names: doneIds.map(id => habitMap.get(id)?.name).filter(Boolean)
+          });
         });
 
-        // Agrupamento de série temporal conforme o período
-        const labels = [];
-        const barValues = [];
-        const lineValues = [];
-
-        if (period === 'semanal') {
-          dates.forEach(d => {
-            const dt = parseISODate(d);
-            labels.push(dt.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' }));
-            const c = getCompletedIdsForDate(d).length;
-            barValues.push(c);
-            lineValues.push(totalHabitsCount > 0 ? Math.min(100, Math.round((c / totalHabitsCount) * 100)) : 0);
-          });
-        } else if (period === 'mensal') {
-          dates.forEach(d => {
-            const dt = parseISODate(d);
-            labels.push(dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }));
-            const c = getCompletedIdsForDate(d).length;
-            barValues.push(c);
-            lineValues.push(totalHabitsCount > 0 ? Math.min(100, Math.round((c / totalHabitsCount) * 100)) : 0);
-          });
-        } else {
-          // Para trimestral, semestral e anual, agrupa por mês real (YYYY-MM)
-          const monthBuckets = new Map();
-          dates.forEach(d => {
-            const ym = d.slice(0, 7);
-            if (!monthBuckets.has(ym)) monthBuckets.set(ym, { completions: 0, days: 0 });
-            const b = monthBuckets.get(ym);
-            b.days++;
-            b.completions += getCompletedIdsForDate(d).length;
-          });
-          monthBuckets.forEach((val, ym) => {
-            const [y, m] = ym.split('-').map(Number);
-            const dt = new Date(y, m - 1, 1);
-            labels.push(dt.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }));
-            barValues.push(val.completions);
-            const maxPossible = val.days * totalHabitsCount;
-            lineValues.push(maxPossible > 0 ? Math.min(100, Math.round((val.completions / maxPossible) * 100)) : 0);
-          });
-        }
-
-        const avgRate = dates.length > 0 && totalHabitsCount > 0
-          ? Math.min(100, Math.round((totalCompletions / (dates.length * totalHabitsCount)) * 100))
-          : 0;
+        const labels = [], barValues = [], lineValues = [];
+        buckets.forEach((b, key) => {
+          const dt = parseISODate(byDay ? key : `${key}-01`);
+          labels.push(dt.toLocaleDateString('pt-BR',
+            period === 'semanal' ? { weekday: 'short', day: '2-digit' }
+              : period === 'mensal' ? { day: '2-digit', month: '2-digit' }
+                : { month: 'short', year: '2-digit' }));
+          barValues.push(b.done);
+          lineValues.push(pct(b.done, b.days));
+        });
 
         const sortedCats = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1]);
-        const topCategory = sortedCats.length > 0 ? sortedCats[0][0] : '—';
-
         return {
-          label: cfg.label,
+          label,
           totalCompletions,
           activeDays,
-          avgRate,
-          topCategory,
+          avgRate: pct(totalCompletions, eligibleDays) || 0,
+          topCategory: sortedCats.length ? sortedCats[0][0] : '—',
           labels,
           barValues,
           lineValues,
@@ -2641,7 +2701,14 @@
       }
 
       function renderReports() {
-        const data = buildRealReportData(selectedReportPeriod);
+        const data = buildRealReportData(selectedReportPeriod, reportOffset);
+        const prev = buildRealReportData(selectedReportPeriod, reportOffset - 1);
+        const diff = data.avgRate - prev.avgRate;
+        document.getElementById('rep-range').textContent = data.label;
+        document.getElementById('rep-next').disabled = reportOffset >= 0;
+        document.getElementById('rep-compare').textContent = prev.totalCompletions === 0
+          ? 'Sem registros no período anterior'
+          : `Período anterior: ${prev.avgRate}% (${diff >= 0 ? '+' : ''}${diff} pontos)`;
 
         document.getElementById('rep-total-completions').textContent = data.totalCompletions;
         document.getElementById('rep-period-name').textContent = data.label;
@@ -2886,6 +2953,7 @@
 
       function openOnboardingModal() {
         onboardingStep = 1;
+        document.getElementById('form-onboarding').reset();
         document.getElementById('ob-name').value = state.profile.fullName || '';
         if (state.profile.disciplineLevel) {
           document.getElementById('ob-discipline').value = state.profile.disciplineLevel;
@@ -2897,6 +2965,8 @@
         document.querySelectorAll('#ob-goals-checks input[type="checkbox"]').forEach(cb => {
           cb.checked = savedGoals.has(cb.value);
         });
+        const fixed = new Set([...document.querySelectorAll('#ob-goals-checks input')].map(cb => cb.value));
+        document.getElementById('ob-goals-extra').value = [...savedGoals].filter(g => !fixed.has(g)).join(', ');
         const obW = state.profile.weeklyRoutineDesc || '';
         const obM = state.profile.monthlyRoutineDesc || '';
         document.getElementById('ob-weekly-routine').value = obW;
@@ -3082,6 +3152,10 @@
               c.completedDates = c.completedDates.filter(d => d !== todayStr);
               showToast('Registro de hoje removido do desafio.', 'warning');
             } else {
+              if (c.startDate > todayStr) {
+                showToast('Este desafio ainda não começou.', 'warning');
+                return;
+              }
               if (c.completedDates.length >= c.durationDays) {
                 showToast('Este desafio já foi concluído.', 'warning');
                 return;
@@ -3113,12 +3187,27 @@
           const reportTab = e.target.closest('[data-period]');
           if (reportTab) {
             selectedReportPeriod = reportTab.dataset.period;
+            reportOffset = 0;
             document.querySelectorAll('[data-period]').forEach(b => b.classList.remove('active'));
             reportTab.classList.add('active');
             renderReports();
             return;
           }
         });
+
+        document.getElementById('rep-prev').addEventListener('click', () => { reportOffset--; renderReports(); });
+        document.getElementById('rep-next').addEventListener('click', () => { if (reportOffset < 0) { reportOffset++; renderReports(); } });
+
+        // Virada do dia com o app aberto: atualiza frase, datas e relatórios
+        const checkNewDay = () => {
+          const today = getTodayStr();
+          if (today === lastSeenDay) return;
+          if (selectedHabitDate === lastSeenDay) selectedHabitDate = today;
+          lastSeenDay = today;
+          renderAll();
+        };
+        setInterval(checkNewDay, 60000);
+        document.addEventListener('visibilitychange', checkNewDay);
 
         // Botões principais
         document.getElementById('dash-new-habit-btn').addEventListener('click', () => openHabitModal());
@@ -3130,13 +3219,15 @@
         document.getElementById('profile-open-onboarding-btn').addEventListener('click', openOnboardingModal);
 
         document.getElementById('dash-next-quote-btn').addEventListener('click', () => {
-          state.quoteIndex = (state.quoteIndex + 1) % MINDSET_QUOTES.length;
+          const hoje = getTodayStr();
+          const n = state.quoteOffset.date === hoje ? state.quoteOffset.n : 0;
+          state.quoteOffset = { date: hoje, n: n + 1 };
           saveState();
           renderDashboard();
         });
 
         document.getElementById('habit-date-picker').addEventListener('change', (e) => {
-          if (e.target.value) {
+          if (e.target.value && e.target.value <= getTodayStr()) {
             selectedHabitDate = e.target.value;
             renderHabits();
             refreshIcons();
@@ -3201,6 +3292,7 @@
 
         // Detecção em tempo real ao digitar na Rotina Semanal/Mensal
         const updateRoutinePreview = () => {
+          routineNotesDirty = true;
           renderDetectedHabitsPreview(
             'routine-detected-habits-wrap',
             'routine-detected-habits-list',
@@ -3227,6 +3319,7 @@
           state.profile.weeklyRoutineDesc = document.getElementById('routine-weekly-desc').value.trim();
           state.profile.monthlyRoutineDesc = document.getElementById('routine-monthly-desc').value.trim();
           const added = saveSelectedDetectedHabits('routine-detected-habits-list');
+          routineNotesDirty = false;
           saveState();
           renderAll();
           showToast(added > 0
@@ -3349,8 +3442,9 @@
           reader.onload = () => {
             try {
               const imported = JSON.parse(reader.result);
-              const def = getDefaultState();
-              state = { ...def, ...imported, profile: { ...def.profile, ...(imported.profile || {}) } };
+              if (!imported || !Array.isArray(imported.habits)) throw new Error('backup inválido');
+              state = normalizeState(imported);
+              routineNotesDirty = false;
               saveState();
               renderAll();
               showToast('Backup importado com sucesso.');
@@ -3374,6 +3468,7 @@
             'Esta ação apagará permanentemente hábitos, rotina, desafios, perfil e histórico salvos neste navegador.',
             () => {
               state = getDefaultState();
+              routineNotesDirty = false;
               saveState();
               renderAll();
               showToast('Todos os dados foram apagados.', 'warning');
